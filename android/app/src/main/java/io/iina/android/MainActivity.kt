@@ -10,20 +10,41 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import io.iina.android.data.SavedFolder
 import io.iina.android.data.VideoItem
 import io.iina.android.data.VideoRepository
+import io.iina.android.network.LocalStreamServer
 import io.iina.android.player.PlayerActivity
 import io.iina.android.ui.library.LibraryScreen
+import io.iina.android.ui.network.NetworkScreen
 import io.iina.android.ui.theme.IinaTheme
 import kotlinx.coroutines.launch
+
+private enum class MainTab(val label: String) {
+    LOCAL("本機影片"),
+    NETWORK("網路串流")
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -31,7 +52,7 @@ class MainActivity : ComponentActivity() {
     private var videos by mutableStateOf<List<VideoItem>>(emptyList())
     private var savedFolders by mutableStateOf<List<SavedFolder>>(emptyList())
     private var isLoading by mutableStateOf(false)
-    private var refreshTrigger by mutableStateOf(0)
+    private var refreshTrigger by mutableIntStateOf(0)
 
     private val mediaPermission: String
         get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -86,6 +107,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val scope = rememberCoroutineScope()
+            var selectedTab by remember { mutableStateOf(MainTab.LOCAL) }
 
             LaunchedEffect(refreshTrigger, hasMediaPermission) {
                 isLoading = true
@@ -108,30 +130,69 @@ class MainActivity : ComponentActivity() {
             }
 
             IinaTheme {
-                LibraryScreen(
-                    videos = videos,
-                    savedFolders = savedFolders,
-                    hasMediaPermission = hasMediaPermission,
-                    isLoading = isLoading,
-                    onRequestMediaPermission = {
-                        requestPermissionLauncher.launch(mediaPermission)
-                    },
-                    onOpenFilePicker = {
-                        // Allow all files so MKV/M2TS/TS on microSD are always selectable
-                        openFileLauncher.launch(arrayOf("video/*", "application/octet-stream", "*/*"))
-                    },
-                    onAddFolderPicker = {
-                        openFolderLauncher.launch(null)
-                    },
-                    onRemoveFolder = { uri ->
-                        scope.launch {
-                            VideoRepository.removeSavedFolder(this@MainActivity, uri)
-                            refreshTrigger++
+                Row(modifier = Modifier.fillMaxSize()) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        NavigationRailItem(
+                            selected = selectedTab == MainTab.LOCAL,
+                            onClick = { selectedTab = MainTab.LOCAL },
+                            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = MainTab.LOCAL.label) },
+                            label = { Text(MainTab.LOCAL.label) }
+                        )
+                        NavigationRailItem(
+                            selected = selectedTab == MainTab.NETWORK,
+                            onClick = { selectedTab = MainTab.NETWORK },
+                            icon = { Icon(Icons.Default.Cloud, contentDescription = MainTab.NETWORK.label) },
+                            label = { Text(MainTab.NETWORK.label) }
+                        )
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        when (selectedTab) {
+                            MainTab.LOCAL -> {
+                                LibraryScreen(
+                                    videos = videos,
+                                    savedFolders = savedFolders,
+                                    hasMediaPermission = hasMediaPermission,
+                                    isLoading = isLoading,
+                                    onRequestMediaPermission = {
+                                        requestPermissionLauncher.launch(mediaPermission)
+                                    },
+                                    onOpenFilePicker = {
+                                        openFileLauncher.launch(
+                                            arrayOf("video/*", "application/octet-stream", "*/*")
+                                        )
+                                    },
+                                    onAddFolderPicker = {
+                                        openFolderLauncher.launch(null)
+                                    },
+                                    onRemoveFolder = { uri ->
+                                        scope.launch {
+                                            VideoRepository.removeSavedFolder(this@MainActivity, uri)
+                                            refreshTrigger++
+                                        }
+                                    },
+                                    onRefresh = { refreshTrigger++ },
+                                    onOpenVideo = { item -> launchPlayer(item.uri, item.title) }
+                                )
+                            }
+
+                            MainTab.NETWORK -> {
+                                NetworkScreen(
+                                    onPlayRemoteFile = { server, entry ->
+                                        val streamUrl = LocalStreamServer.registerStream(
+                                            server = server,
+                                            remotePath = entry.path,
+                                            fileName = entry.name
+                                        )
+                                        launchPlayer(Uri.parse(streamUrl), entry.name)
+                                    }
+                                )
+                            }
                         }
-                    },
-                    onRefresh = { refreshTrigger++ },
-                    onOpenVideo = { item -> launchPlayer(item.uri, item.title) }
-                )
+                    }
+                }
             }
         }
     }

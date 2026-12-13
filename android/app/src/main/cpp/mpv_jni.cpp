@@ -93,6 +93,10 @@ Java_io_iina_android_mpv_MpvNative_nativeCreate(JNIEnv *, jobject) {
     mpv_set_option_string(ctx->mpv, "sub-font-provider", "none");
     mpv_set_option_string(ctx->mpv, "ytdl", "no");
     mpv_set_option_string(ctx->mpv, "terminal", "no");
+    mpv_set_option_string(ctx->mpv, "cache", "yes");
+    mpv_set_option_string(ctx->mpv, "demuxer-max-bytes", "64MiB");
+    mpv_set_option_string(ctx->mpv, "demuxer-max-back-bytes", "32MiB");
+    mpv_set_option_string(ctx->mpv, "network-timeout", "15");
 
     mpv_request_log_messages(ctx->mpv, "warn");
 
