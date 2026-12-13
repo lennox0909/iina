@@ -62,12 +62,12 @@ object LocalStreamServer {
     fun registerStream(server: NetworkServer, remotePath: String, fileName: String): String {
         val listenPort = ensureStarted()
         val token = UUID.randomUUID().toString()
-        // Keep only recent entries to avoid unbounded growth
-        if (targets.size > 16) {
+        if (targets.size > 64) {
             targets.clear()
         }
         targets[token] = StreamTarget(server, remotePath, fileName)
-        return "http://127.0.0.1:$listenPort/stream/$token"
+        val safeName = java.net.URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+        return "http://127.0.0.1:$listenPort/stream/$token/$safeName"
     }
 
     private fun handleClient(socket: Socket) {

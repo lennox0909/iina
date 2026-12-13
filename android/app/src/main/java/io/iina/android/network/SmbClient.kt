@@ -131,6 +131,76 @@ object SmbClientHelper {
             }
         }
 
+    suspend fun findMatchingSubtitles(server: NetworkServer, videoRemotePath: String): List<RemoteEntry> =
+        withContext(Dispatchers.IO) {
+            val cleanVideo = videoRemotePath.trim('/', '\\')
+            val parentPath = cleanVideo.substringBeforeLast('/', "")
+            val videoName = cleanVideo.substringAfterLast('/')
+            val (shareName, innerParent) = resolveShareAndInnerPath(server, parentPath)
+            if (shareName.isEmpty()) return@withContext emptyList()
+
+            try {
+                SMBClient(createConfig()).use { smb ->
+                    smb.connect(server.host, server.port).use { conn ->
+                        authenticateSession(conn, server).use { sess ->
+                            val share = sess.connectShare(shareName) as? DiskShare
+                                ?: return@withContext emptyList()
+                            share.use { disk ->
+                                val items = disk.list(normalizeSmbPath(innerParent))
+                                items.mapNotNull { info ->
+                                    val name = info.fileName ?: return@mapNotNull null
+                                    val isDir = (info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                                    if (isDir) return@mapNotNull null
+                                    val score = NetworkServerRepository.subtitleMatchScore(videoName, name)
+                                    if (score <= 0) return@mapNotNull null
+                                    val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                                    score to RemoteEntry(name, childPath, false, info.endOfFile)
+                                }.sortedWith(
+                                    compareByDescending<Pair<Int, RemoteEntry>> { it.first }
+                                        .thenBy { it.second.name.lowercase() }
+                                ).map { it.second }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+    suspend fun listAllSubtitlesInSameFolder(server: NetworkServer, videoRemotePath: String): List<RemoteEntry> =
+        withContext(Dispatchers.IO) {
+            val cleanVideo = videoRemotePath.trim('/', '\\')
+            val parentPath = cleanVideo.substringBeforeLast('/', "")
+            val (shareName, innerParent) = resolveShareAndInnerPath(server, parentPath)
+            if (shareName.isEmpty()) return@withContext emptyList()
+
+            try {
+                SMBClient(createConfig()).use { smb ->
+                    smb.connect(server.host, server.port).use { conn ->
+                        authenticateSession(conn, server).use { sess ->
+                            val share = sess.connectShare(shareName) as? DiskShare
+                                ?: return@withContext emptyList()
+                            share.use { disk ->
+                                val items = disk.list(normalizeSmbPath(innerParent))
+                                items.mapNotNull { info ->
+                                    val name = info.fileName ?: return@mapNotNull null
+                                    val isDir = (info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                                    if (isDir || !NetworkServerRepository.isSubtitleFileName(name)) {
+                                        return@mapNotNull null
+                                    }
+                                    val childPath = if (parentPath.isEmpty()) name else "$parentPath/$name"
+                                    RemoteEntry(name, childPath, false, info.endOfFile)
+                                }.sortedBy { it.name.lowercase() }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
     class OpenSmbFile(
         private val client: SMBClient,
         private val connection: Connection,

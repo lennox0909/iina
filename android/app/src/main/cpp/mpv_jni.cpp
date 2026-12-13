@@ -69,13 +69,22 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *) {
 }
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_io_iina_android_mpv_MpvNative_nativeCreate(JNIEnv *, jobject) {
+Java_io_iina_android_mpv_MpvNative_nativeCreate(JNIEnv *env, jobject, jstring jconfigDir) {
     auto *ctx = new MpvContext();
     ctx->mpv = mpv_create();
     if (!ctx->mpv) {
         LOGE("mpv_create failed");
         delete ctx;
         return 0;
+    }
+
+    if (jconfigDir) {
+        const char *configDir = env->GetStringUTFChars(jconfigDir, nullptr);
+        if (configDir && configDir[0] != '\0') {
+            mpv_set_option_string(ctx->mpv, "config", "yes");
+            mpv_set_option_string(ctx->mpv, "config-dir", configDir);
+        }
+        env->ReleaseStringUTFChars(jconfigDir, configDir);
     }
 
     // IMPORTANT: Keep vo=null and force-window=no until an Android Surface (wid) is attached!

@@ -15,7 +15,7 @@ object MpvNative {
         System.loadLibrary("iina_mpv")
     }
 
-    external fun nativeCreate(): Long
+    external fun nativeCreate(configDir: String): Long
     external fun nativeInitialize(handle: Long): Int
     external fun nativeDestroy(handle: Long)
     external fun nativeAttachSurface(handle: Long, surface: Surface)

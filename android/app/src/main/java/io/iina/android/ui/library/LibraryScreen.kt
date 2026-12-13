@@ -1,6 +1,7 @@
 package io.iina.android.ui.library
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,8 +23,10 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Refresh
@@ -67,14 +70,23 @@ private enum class LibraryFilter(val label: String) {
     SAF("已新增資料夾")
 }
 
+private data class FolderNode(
+    val name: String,
+    val fullPath: String,
+    val videoCount: Int,
+    val location: StorageLocation
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     videos: List<VideoItem>,
     savedFolders: List<SavedFolder>,
     hasMediaPermission: Boolean,
+    hasAllFilesAccess: Boolean,
     isLoading: Boolean,
     onRequestMediaPermission: () -> Unit,
+    onRequestAllFilesAccess: () -> Unit,
     onOpenFilePicker: () -> Unit,
     onAddFolderPicker: () -> Unit,
     onRemoveFolder: (Uri) -> Unit,
@@ -82,6 +94,11 @@ fun LibraryScreen(
     onOpenVideo: (VideoItem) -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf(LibraryFilter.ALL) }
+    var currentFolderPath by remember { mutableStateOf("") }
+
+    BackHandler(enabled = currentFolderPath.isNotEmpty()) {
+        currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
+    }
 
     val filteredVideos = remember(videos, selectedFilter) {
         when (selectedFilter) {
@@ -94,26 +111,97 @@ fun LibraryScreen(
         }
     }
 
+    // Build immediate child folders and direct videos for currentFolderPath
+    val (childFolders, directVideos) = remember(filteredVideos, currentFolderPath) {
+        val folderStats = LinkedHashMap<String, Pair<Int, StorageLocation>>()
+        val direct = mutableListOf<VideoItem>()
+
+        for (video in filteredVideos) {
+            val vPath = video.folderName.trim('/')
+            if (currentFolderPath.isEmpty()) {
+                if (vPath.isEmpty()) {
+                    direct.add(video)
+                } else {
+                    val topSeg = vPath.substringBefore('/')
+                    val prev = folderStats[topSeg]
+                    folderStats[topSeg] = Pair((prev?.first ?: 0) + 1, prev?.second ?: video.location)
+                }
+            } else {
+                if (vPath == currentFolderPath) {
+                    direct.add(video)
+                } else if (vPath.startsWith("$currentFolderPath/")) {
+                    val remainder = vPath.removePrefix("$currentFolderPath/")
+                    val nextSeg = remainder.substringBefore('/')
+                    val childFull = "$currentFolderPath/$nextSeg"
+                    val prev = folderStats[childFull]
+                    folderStats[childFull] = Pair((prev?.first ?: 0) + 1, prev?.second ?: video.location)
+                }
+            }
+        }
+
+        val folders = folderStats.entries.map { (fullPath, stat) ->
+            FolderNode(
+                name = fullPath.substringAfterLast('/'),
+                fullPath = fullPath,
+                videoCount = stat.first,
+                location = stat.second
+            )
+        }.sortedBy { it.name.lowercase() }
+
+        val sortedVideos = direct.sortedBy { it.title.lowercase() }
+        folders to sortedVideos
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (currentFolderPath.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
+                            }
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回上層資料夾")
+                        }
+                    }
+                },
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "IINA",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "libmpv",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
+                    if (currentFolderPath.isEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "IINA",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "libmpv",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    } else {
+                        Column {
+                            Text(
+                                text = currentFolderPath.substringAfterLast('/'),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "/$currentFolderPath",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -149,7 +237,7 @@ fun LibraryScreen(
                 .padding(innerPadding)
                 .padding(horizontal = 16.dp)
         ) {
-            if (!hasMediaPermission) {
+            if (!hasMediaPermission && currentFolderPath.isEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
                     modifier = Modifier
@@ -181,6 +269,38 @@ fun LibraryScreen(
                         }
                     }
                 }
+            } else if (!hasAllFilesAccess && currentFolderPath.isEmpty()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "建議開啟「所有檔案存取權」以自動載入同資料夾字幕",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Android 13+ 需要此權限才能讀取本機與 microSD 卡中影片旁的 .srt / .ass 字幕檔。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Button(onClick = onRequestAllFilesAccess) {
+                            Text("前往授權")
+                        }
+                    }
+                }
             }
 
             Row(
@@ -193,19 +313,26 @@ fun LibraryScreen(
                 LibraryFilter.entries.forEach { filter ->
                     FilterChip(
                         selected = selectedFilter == filter,
-                        onClick = { selectedFilter = filter },
+                        onClick = {
+                            selectedFilter = filter
+                            currentFolderPath = ""
+                        },
                         label = { Text(filter.label) }
                     )
                 }
                 Spacer(Modifier.weight(1f))
+                val summary = buildList {
+                    if (childFolders.isNotEmpty()) add("${childFolders.size} 個資料夾")
+                    if (directVideos.isNotEmpty()) add("${directVideos.size} 部影片")
+                }.joinToString(" · ")
                 Text(
-                    text = "共 ${filteredVideos.size} 部影片",
+                    text = summary.ifEmpty { "0 部影片" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            if (savedFolders.isNotEmpty()) {
+            if (savedFolders.isNotEmpty() && currentFolderPath.isEmpty()) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
@@ -218,6 +345,7 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { currentFolderPath = folder.displayName }
                                 .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                         ) {
                             Icon(
@@ -255,7 +383,7 @@ fun LibraryScreen(
                     }
                 }
 
-                filteredVideos.isEmpty() -> {
+                childFolders.isEmpty() && directVideos.isEmpty() -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
@@ -266,7 +394,7 @@ fun LibraryScreen(
                             )
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = "目前找不到影片檔案",
+                                text = "目前資料夾沒有影片檔案",
                                 style = MaterialTheme.typography.titleMedium
                             )
                             Spacer(Modifier.height(6.dp))
@@ -287,10 +415,73 @@ fun LibraryScreen(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(filteredVideos, key = { it.uri.toString() }) { video ->
+                        items(childFolders, key = { "folder:${it.fullPath}" }) { folder ->
+                            FolderCard(
+                                folder = folder,
+                                onClick = { currentFolderPath = folder.fullPath }
+                            )
+                        }
+                        items(directVideos, key = { "video:${it.uri}" }) { video ->
                             VideoCard(video = video, onClick = { onOpenVideo(video) })
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderCard(
+    folder: FolderNode,
+    onClick: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF3A4458).copy(alpha = 0.5f))
+            ) {
+                Icon(
+                    Icons.Default.Folder,
+                    contentDescription = null,
+                    tint = Color(0xFFFFCA62)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = folder.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StorageBadge(folder.location)
+                    Text(
+                        text = "${folder.videoCount} 部影片",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -312,87 +503,78 @@ private fun VideoCard(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-                    ) {
-                        Icon(
-                            Icons.Default.Movie,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = video.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                    Icon(
+                        Icons.Default.Movie,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
                 }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = video.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             Spacer(Modifier.height(10.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val badgeText = when (video.location) {
-                    StorageLocation.SD_CARD -> "microSD"
-                    StorageLocation.SAF_TREE -> "資料夾"
-                    StorageLocation.INTERNAL -> "本機"
-                }
-                val badgeColor = if (video.location == StorageLocation.SD_CARD) {
-                    Color(0xFF2EA043)
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = badgeColor,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(badgeColor.copy(alpha = 0.15f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-                Text(
-                    text = video.folderName,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Spacer(Modifier.height(6.dp))
 
             val metaParts = buildList {
                 if (video.durationMs > 0) add(formatDurationMs(video.durationMs))
                 if (video.resolution.isNotEmpty()) add(video.resolution)
                 if (video.sizeBytes > 0) add(formatFileSize(video.sizeBytes))
             }
-            Text(
-                text = metaParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StorageBadge(video.location)
+                if (metaParts.isNotEmpty()) {
+                    Text(
+                        text = metaParts.joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun StorageBadge(location: StorageLocation) {
+    val badgeText = when (location) {
+        StorageLocation.SD_CARD -> "microSD"
+        StorageLocation.SAF_TREE -> "資料夾"
+        StorageLocation.INTERNAL -> "本機"
+    }
+    val badgeColor = if (location == StorageLocation.SD_CARD) {
+        Color(0xFF2EA043)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    Text(
+        text = badgeText,
+        style = MaterialTheme.typography.labelSmall,
+        color = badgeColor,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(badgeColor.copy(alpha = 0.15f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    )
 }
 
 private fun formatDurationMs(ms: Long): String {

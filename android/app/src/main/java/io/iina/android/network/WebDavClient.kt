@@ -98,7 +98,63 @@ object WebDavClientHelper {
         return httpClient.newCall(builder.build()).execute()
     }
 
-    private fun parsePropfindXml(xml: String, requestedUrl: String, currentRelPath: String): List<RemoteEntry> {
+    suspend fun findMatchingSubtitles(server: NetworkServer, videoRemotePath: String): List<RemoteEntry> =
+        withContext(Dispatchers.IO) {
+            val cleanVideo = videoRemotePath.trim('/')
+            val parentPath = cleanVideo.substringBeforeLast('/', "")
+            val videoName = cleanVideo.substringAfterLast('/')
+            try {
+                val url = buildUrl(server, parentPath, trailingSlash = true)
+                val request = Request.Builder()
+                    .url(url)
+                    .method("PROPFIND", PROPFIND_BODY)
+                    .header("Depth", "1")
+                    .applyAuth(server)
+                    .build()
+                httpClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful && resp.code != 207) return@withContext emptyList()
+                    val xml = resp.body?.string().orEmpty()
+                    parsePropfindXml(xml, url, parentPath, includeSubtitlesOnlyFor = videoName)
+                        .sortedWith(
+                            compareByDescending<RemoteEntry> {
+                                NetworkServerRepository.subtitleMatchScore(videoName, it.name)
+                            }.thenBy { it.name.lowercase() }
+                        )
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+    suspend fun listAllSubtitlesInSameFolder(server: NetworkServer, videoRemotePath: String): List<RemoteEntry> =
+        withContext(Dispatchers.IO) {
+            val cleanVideo = videoRemotePath.trim('/')
+            val parentPath = cleanVideo.substringBeforeLast('/', "")
+            try {
+                val url = buildUrl(server, parentPath, trailingSlash = true)
+                val request = Request.Builder()
+                    .url(url)
+                    .method("PROPFIND", PROPFIND_BODY)
+                    .header("Depth", "1")
+                    .applyAuth(server)
+                    .build()
+                httpClient.newCall(request).execute().use { resp ->
+                    if (!resp.isSuccessful && resp.code != 207) return@withContext emptyList()
+                    val xml = resp.body?.string().orEmpty()
+                    parsePropfindXml(xml, url, parentPath, allSubtitlesOnly = true)
+                }
+            } catch (_: Throwable) {
+                emptyList()
+            }
+        }
+
+    private fun parsePropfindXml(
+        xml: String,
+        requestedUrl: String,
+        currentRelPath: String,
+        includeSubtitlesOnlyFor: String? = null,
+        allSubtitlesOnly: Boolean = false
+    ): List<RemoteEntry> {
         val reqUriPath = runCatching { URI(requestedUrl).path }.getOrDefault("/").trimEnd('/')
         val entries = mutableListOf<RemoteEntry>()
 
@@ -153,7 +209,18 @@ object WebDavClientHelper {
                             }.getOrDefault(rawName)
 
                             if (decodedName.isNotBlank() && !decodedName.startsWith(".")) {
-                                if (isCollection || NetworkServerRepository.isVideoFileName(decodedName)) {
+                                val include = when {
+                                    allSubtitlesOnly ->
+                                        !isCollection && NetworkServerRepository.isSubtitleFileName(decodedName)
+                                    includeSubtitlesOnlyFor != null ->
+                                        !isCollection && NetworkServerRepository.matchesVideoSubtitle(
+                                            includeSubtitlesOnlyFor,
+                                            decodedName
+                                        )
+                                    else ->
+                                        isCollection || NetworkServerRepository.isVideoFileName(decodedName)
+                                }
+                                if (include) {
                                     val relChild = if (currentRelPath.isBlank()) {
                                         decodedName
                                     } else {

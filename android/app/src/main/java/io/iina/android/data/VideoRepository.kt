@@ -8,6 +8,7 @@ import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 
 object VideoRepository {
 
@@ -35,10 +36,12 @@ object VideoRepository {
             MediaStore.Video.Media.DURATION,
             MediaStore.Video.Media.WIDTH,
             MediaStore.Video.Media.HEIGHT,
-            MediaStore.Video.Media.DATE_MODIFIED
+            MediaStore.Video.Media.DATE_MODIFIED,
+            MediaStore.Video.Media.DATA
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             projection.add(MediaStore.Video.Media.VOLUME_NAME)
+            projection.add(MediaStore.Video.Media.RELATIVE_PATH)
         }
 
         val sortOrder = "${MediaStore.Video.Media.DATE_MODIFIED} DESC"
@@ -59,19 +62,26 @@ object VideoRepository {
                 val widthCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.WIDTH)
                 val heightCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.HEIGHT)
                 val modCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_MODIFIED)
+                val dataCol = cursor.getColumnIndex(MediaStore.Video.Media.DATA)
                 val volCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     cursor.getColumnIndex(MediaStore.Video.Media.VOLUME_NAME)
+                } else -1
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
                 } else -1
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val name = cursor.getString(nameCol) ?: "Unknown"
                     val bucket = cursor.getString(bucketCol) ?: "Videos"
+                    val relPath = if (relPathCol >= 0) cursor.getString(relPathCol)?.trim('/') else null
+                    val folderPath = if (!relPath.isNullOrBlank()) relPath else bucket
                     val size = cursor.getLong(sizeCol)
                     val duration = cursor.getLong(durCol)
                     val w = cursor.getInt(widthCol)
                     val h = cursor.getInt(heightCol)
                     val modified = cursor.getLong(modCol)
+                    val filePath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
                     val volumeName = if (volCol >= 0) cursor.getString(volCol) else null
 
                     val location = if (
@@ -89,12 +99,13 @@ object VideoRepository {
                         VideoItem(
                             uri = contentUri,
                             title = name,
-                            folderName = bucket,
+                            folderName = folderPath,
                             sizeBytes = size,
                             durationMs = duration,
                             resolution = res,
                             location = location,
-                            dateModifiedSec = modified
+                            dateModifiedSec = modified,
+                            filePath = filePath
                         )
                     )
                 }
@@ -188,5 +199,110 @@ object VideoRepository {
         if (mimeType != null && mimeType.startsWith("video/")) return true
         val ext = name.substringAfterLast('.', "").lowercase()
         return ext in VIDEO_EXTENSIONS
+    }
+
+    suspend fun findMatchingLocalSubtitles(
+        context: Context,
+        videoTitle: String,
+        videoFolderPath: String = "",
+        videoFilePath: String = ""
+    ): List<String> = withContext(Dispatchers.IO) {
+        val scored = mutableListOf<Pair<Int, String>>()
+
+        // 1. Direct filesystem scan in the exact same directory (works for internal + microSD with MANAGE_EXTERNAL_STORAGE)
+        if (videoFilePath.isNotBlank()) {
+            val parentDir = File(videoFilePath).parentFile
+            val siblings = try {
+                parentDir?.listFiles()
+            } catch (_: Throwable) {
+                null
+            }
+            if (siblings != null) {
+                for (f in siblings) {
+                    if (!f.isFile || f.name.startsWith(".")) continue
+                    val score = io.iina.android.network.NetworkServerRepository
+                        .subtitleMatchScore(videoTitle, f.name)
+                    if (score > 0) {
+                        scored.add(score to f.absolutePath)
+                    }
+                }
+            }
+        }
+
+        // 2. Also check SAF saved folders
+        val targetFolder = videoFolderPath.trim('/')
+        val folders = getSavedFolders(context)
+        for (folder in folders) {
+            val root = DocumentFile.fromTreeUri(context, folder.treeUri) ?: continue
+            scanMatchingSubtitles(
+                dir = root,
+                currentFolderLabel = folder.displayName,
+                targetFolderPath = targetFolder,
+                videoTitle = videoTitle,
+                out = scored,
+                maxDepth = 4
+            )
+        }
+        scored
+            .distinctBy { it.second }
+            .sortedByDescending { it.first }
+            .map { it.second }
+    }
+
+    suspend fun listAllLocalSubtitlesInSameFolder(videoFilePath: String): List<File> =
+        withContext(Dispatchers.IO) {
+            if (videoFilePath.isBlank()) return@withContext emptyList()
+            val parentDir = File(videoFilePath).parentFile ?: return@withContext emptyList()
+            val siblings = try {
+                parentDir.listFiles()
+            } catch (_: Throwable) {
+                null
+            } ?: return@withContext emptyList()
+            siblings
+                .filter {
+                    it.isFile &&
+                        !it.name.startsWith(".") &&
+                        io.iina.android.network.NetworkServerRepository.isSubtitleFileName(it.name)
+                }
+                .sortedBy { it.name.lowercase() }
+        }
+
+    private fun scanMatchingSubtitles(
+        dir: DocumentFile,
+        currentFolderLabel: String,
+        targetFolderPath: String,
+        videoTitle: String,
+        out: MutableList<Pair<Int, String>>,
+        maxDepth: Int
+    ) {
+        if (maxDepth < 0) return
+        val children = try {
+            dir.listFiles()
+        } catch (_: Exception) {
+            emptyArray()
+        }
+        val inTargetFolder = targetFolderPath.isEmpty() ||
+            currentFolderLabel.equals(targetFolderPath, ignoreCase = true)
+
+        for (file in children) {
+            val name = file.name ?: continue
+            if (name.startsWith(".")) continue
+            if (file.isDirectory) {
+                scanMatchingSubtitles(
+                    dir = file,
+                    currentFolderLabel = "$currentFolderLabel/$name",
+                    targetFolderPath = targetFolderPath,
+                    videoTitle = videoTitle,
+                    out = out,
+                    maxDepth = maxDepth - 1
+                )
+            } else if (file.isFile && inTargetFolder) {
+                val score = io.iina.android.network.NetworkServerRepository
+                    .subtitleMatchScore(videoTitle, name)
+                if (score > 0) {
+                    out.add(score to file.uri.toString())
+                }
+            }
+        }
     }
 }

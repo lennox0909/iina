@@ -16,7 +16,8 @@ data class VideoItem(
     val durationMs: Long,
     val resolution: String,
     val location: StorageLocation,
-    val dateModifiedSec: Long
+    val dateModifiedSec: Long,
+    val filePath: String = ""
 )
 
 data class SavedFolder(
