@@ -8,6 +8,7 @@ app/src/main/cpp/include/
 
 # Gradle / Android Studio
 .gradle/
+.kotlin/
 local.properties
 **/build/
 *.iml
