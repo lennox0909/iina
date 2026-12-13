@@ -110,6 +110,17 @@ class MpvPlayer {
         }
     }
 
+    fun getSpeed(): Double = handle.takeIf { it != 0L }?.let {
+        MpvNative.nativeGetPropertyDouble(it, "speed")
+    } ?: 1.0
+
+    fun setSpeed(speed: Double) {
+        val h = handle
+        if (h != 0L) {
+            MpvNative.nativeSetPropertyDouble(h, "speed", speed.coerceIn(0.25, 4.0))
+        }
+    }
+
     fun getHwdecCurrent(): String {
         val h = handle
         if (h == 0L) return ""
