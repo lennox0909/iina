@@ -1,0 +1,16 @@
+# Native build working dirs & downloads
+native-build/.work/
+native-build/.venv/
+
+# Compiled native outputs (reproducible via native-build/build-libmpv-android.sh)
+app/src/main/jniLibs/
+app/src/main/cpp/include/
+
+# Gradle / Android Studio
+.gradle/
+local.properties
+**/build/
+*.iml
+.idea/
+.cxx/
+captures/
