@@ -136,7 +136,7 @@ class PlayerActivity : ComponentActivity() {
 
     private val player = MpvPlayer()
     private var mediaUri: Uri? = null
-    private var mediaTitle: String = "IINA"
+    private var mediaTitle: String = "IINA-Leno"
     private var mediaKey: String = ""
     private var sourceType: MediaSourceType = MediaSourceType.LOCAL
     private var sourceLabel: String = "本機"
@@ -224,7 +224,7 @@ class PlayerActivity : ComponentActivity() {
         val title = intent?.getStringExtra(EXTRA_TITLE)
             ?: mediaUri?.let { DocumentFile.fromSingleUri(this, it)?.name }
             ?: mediaUri?.lastPathSegment
-            ?: "IINA"
+            ?: "IINA-Leno"
         mediaTitle = title
 
         val savedEntry = PlaybackHistoryRepository.getEntry(this, mediaKey)

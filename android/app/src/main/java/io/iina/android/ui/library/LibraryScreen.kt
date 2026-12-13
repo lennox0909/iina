@@ -170,7 +170,7 @@ fun LibraryScreen(
                     if (currentFolderPath.isEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "IINA",
+                                text = "IINA-Leno",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold
                             )
