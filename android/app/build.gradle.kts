@@ -11,13 +11,13 @@ android {
 
     defaultConfig {
         applicationId = "io.iina.android"
-        minSdk = 29
+        minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0-alpha"
+        versionCode = 2
+        versionName = "0.1.1-cph1721"
 
         ndk {
-            // Samsung Galaxy Tab S9 FE (SM-X510, Exynos 1380)
+            // 64-bit ARM (OPPO CPH1721 Snapdragon 660 & Samsung Galaxy Tab S9 FE Exynos 1380)
             abiFilters += listOf("arm64-v8a")
         }
 

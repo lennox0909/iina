@@ -75,18 +75,28 @@ object VideoRepository {
                     val name = cursor.getString(nameCol) ?: "Unknown"
                     val bucket = cursor.getString(bucketCol) ?: "Videos"
                     val relPath = if (relPathCol >= 0) cursor.getString(relPathCol)?.trim('/') else null
-                    val folderPath = if (!relPath.isNullOrBlank()) relPath else bucket
+                    val filePath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
+                    val folderPath = when {
+                        !relPath.isNullOrBlank() -> relPath
+                        filePath.startsWith("/storage/emulated/0/") ->
+                            File(filePath).parent.orEmpty().removePrefix("/storage/emulated/0/").trim('/')
+                        filePath.startsWith("/storage/") -> {
+                            val rest = filePath.removePrefix("/storage/")
+                            val afterUuid = rest.substringAfter('/', "")
+                            if (afterUuid.contains('/')) afterUuid.substringBeforeLast('/') else bucket
+                        }
+                        else -> bucket
+                    }.ifBlank { bucket }
                     val size = cursor.getLong(sizeCol)
                     val duration = cursor.getLong(durCol)
                     val w = cursor.getInt(widthCol)
                     val h = cursor.getInt(heightCol)
                     val modified = cursor.getLong(modCol)
-                    val filePath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
                     val volumeName = if (volCol >= 0) cursor.getString(volCol) else null
 
                     val location = if (
-                        volumeName != null &&
-                        volumeName != MediaStore.VOLUME_EXTERNAL_PRIMARY
+                        (volumeName != null && volumeName != MediaStore.VOLUME_EXTERNAL_PRIMARY) ||
+                        (filePath.startsWith("/storage/") && !filePath.startsWith("/storage/emulated/"))
                     ) {
                         StorageLocation.SD_CARD
                     } else {

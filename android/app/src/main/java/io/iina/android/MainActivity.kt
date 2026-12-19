@@ -14,6 +14,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -22,9 +23,12 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import io.iina.android.data.MediaSourceType
@@ -165,34 +170,9 @@ class MainActivity : ComponentActivity() {
             }
 
             IinaTheme {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ) {
-                        NavigationRailItem(
-                            selected = selectedTab == MainTab.LOCAL,
-                            onClick = { selectedTab = MainTab.LOCAL },
-                            icon = { Icon(Icons.Default.VideoLibrary, contentDescription = MainTab.LOCAL.label) },
-                            label = { Text(MainTab.LOCAL.label) }
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == MainTab.NETWORK,
-                            onClick = { selectedTab = MainTab.NETWORK },
-                            icon = { Icon(Icons.Default.Cloud, contentDescription = MainTab.NETWORK.label) },
-                            label = { Text(MainTab.NETWORK.label) }
-                        )
-                        NavigationRailItem(
-                            selected = selectedTab == MainTab.HISTORY,
-                            onClick = {
-                                selectedTab = MainTab.HISTORY
-                                historyRefreshTrigger++
-                            },
-                            icon = { Icon(Icons.Default.History, contentDescription = MainTab.HISTORY.label) },
-                            label = { Text(MainTab.HISTORY.label) }
-                        )
-                    }
-
-                    Box(modifier = Modifier.weight(1f)) {
+                val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
+                val contentSlot: @Composable (Modifier) -> Unit = { mod ->
+                    Box(modifier = mod) {
                         when (selectedTab) {
                             MainTab.LOCAL -> {
                                 LibraryScreen(
@@ -287,6 +267,66 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
+                        }
+                    }
+                }
+
+                if (isWideScreen) {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            NavigationRailItem(
+                                selected = selectedTab == MainTab.LOCAL,
+                                onClick = { selectedTab = MainTab.LOCAL },
+                                icon = { Icon(Icons.Default.VideoLibrary, contentDescription = MainTab.LOCAL.label) },
+                                label = { Text(MainTab.LOCAL.label) }
+                            )
+                            NavigationRailItem(
+                                selected = selectedTab == MainTab.NETWORK,
+                                onClick = { selectedTab = MainTab.NETWORK },
+                                icon = { Icon(Icons.Default.Cloud, contentDescription = MainTab.NETWORK.label) },
+                                label = { Text(MainTab.NETWORK.label) }
+                            )
+                            NavigationRailItem(
+                                selected = selectedTab == MainTab.HISTORY,
+                                onClick = {
+                                    selectedTab = MainTab.HISTORY
+                                    historyRefreshTrigger++
+                                },
+                                icon = { Icon(Icons.Default.History, contentDescription = MainTab.HISTORY.label) },
+                                label = { Text(MainTab.HISTORY.label) }
+                            )
+                        }
+                        contentSlot(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        contentSlot(Modifier.weight(1f))
+                        NavigationBar(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ) {
+                            NavigationBarItem(
+                                selected = selectedTab == MainTab.LOCAL,
+                                onClick = { selectedTab = MainTab.LOCAL },
+                                icon = { Icon(Icons.Default.VideoLibrary, contentDescription = MainTab.LOCAL.label) },
+                                label = { Text(MainTab.LOCAL.label) }
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == MainTab.NETWORK,
+                                onClick = { selectedTab = MainTab.NETWORK },
+                                icon = { Icon(Icons.Default.Cloud, contentDescription = MainTab.NETWORK.label) },
+                                label = { Text(MainTab.NETWORK.label) }
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == MainTab.HISTORY,
+                                onClick = {
+                                    selectedTab = MainTab.HISTORY
+                                    historyRefreshTrigger++
+                                },
+                                icon = { Icon(Icons.Default.History, contentDescription = MainTab.HISTORY.label) },
+                                label = { Text(MainTab.HISTORY.label) }
+                            )
                         }
                     }
                 }

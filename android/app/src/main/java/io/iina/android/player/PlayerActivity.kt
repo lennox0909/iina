@@ -591,8 +591,10 @@ class PlayerActivity : ComponentActivity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
-            resolveInitialSubtitleFolderUri()?.let { initialUri ->
-                putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                resolveInitialSubtitleFolderUri()?.let { initialUri ->
+                    putExtra(DocumentsContract.EXTRA_INITIAL_URI, initialUri)
+                }
             }
         }
         pickSubtitleLauncher.launch(intent)
@@ -701,7 +703,8 @@ class PlayerActivity : ComponentActivity() {
         )
     }
 
-    private fun buildPipParams(): PictureInPictureParams {
+    private fun buildPipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
         val w = player.getVideoWidth()
         val h = player.getVideoHeight()
         val builder = PictureInPictureParams.Builder()
@@ -722,12 +725,20 @@ class PlayerActivity : ComponentActivity() {
 
     private fun updateAutoPipParams() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { setPictureInPictureParams(buildPipParams()) }
+            buildPipParams()?.let { params ->
+                runCatching { setPictureInPictureParams(params) }
+            }
         }
     }
 
     private fun enterPipNow() {
-        runCatching { enterPictureInPictureMode(buildPipParams()) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            buildPipParams()?.let { params ->
+                runCatching { enterPictureInPictureMode(params) }
+            }
+        } else {
+            Toast.makeText(this, "畫中畫需要 Android 8.0 以上系統", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun toggleScreenOrientation(): String {
