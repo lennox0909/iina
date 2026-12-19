@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,7 @@ fun HistoryScreen(
     onClearAll: () -> Unit
 ) {
     var confirmClearAll by remember { mutableStateOf(false) }
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
 
     Scaffold(
         topBar = {
@@ -91,13 +93,19 @@ fun HistoryScreen(
                 ),
                 actions = {
                     if (entries.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = { confirmClearAll = true },
-                            modifier = Modifier.padding(end = 12.dp)
-                        ) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("清除全部")
+                        if (isCompact) {
+                            IconButton(onClick = { confirmClearAll = true }) {
+                                Icon(Icons.Default.DeleteSweep, contentDescription = "清除全部")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { confirmClearAll = true },
+                                modifier = Modifier.padding(end = 12.dp)
+                            ) {
+                                Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("清除全部")
+                            }
                         }
                     }
                 }

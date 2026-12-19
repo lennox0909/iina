@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -95,6 +96,7 @@ fun LibraryScreen(
 ) {
     var selectedFilter by remember { mutableStateOf(LibraryFilter.ALL) }
     var currentFolderPath by remember { mutableStateOf("") }
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
 
     BackHandler(enabled = currentFolderPath.isNotEmpty()) {
         currentFolderPath = currentFolderPath.substringBeforeLast('/', "")
@@ -208,24 +210,36 @@ fun LibraryScreen(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
                 actions = {
-                    OutlinedButton(
-                        onClick = onOpenFilePicker,
-                        modifier = Modifier.padding(end = 8.dp)
-                    ) {
-                        Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("開啟檔案")
-                    }
-                    Button(
-                        onClick = onAddFolderPicker,
-                        modifier = Modifier.padding(end = 4.dp)
-                    ) {
-                        Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("新增資料夾 / SD卡")
-                    }
-                    IconButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = "重新整理")
+                    if (isCompact) {
+                        IconButton(onClick = onOpenFilePicker) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = "開啟檔案")
+                        }
+                        IconButton(onClick = onAddFolderPicker) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = "新增資料夾 / SD卡")
+                        }
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Default.Refresh, contentDescription = "重新整理")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onOpenFilePicker,
+                            modifier = Modifier.padding(end = 8.dp)
+                        ) {
+                            Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("開啟檔案")
+                        }
+                        Button(
+                            onClick = onAddFolderPicker,
+                            modifier = Modifier.padding(end = 4.dp)
+                        ) {
+                            Icon(Icons.Default.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("新增資料夾 / SD卡")
+                        }
+                        IconButton(onClick = onRefresh) {
+                            Icon(Icons.Default.Refresh, contentDescription = "重新整理")
+                        }
                     }
                 }
             )
@@ -235,7 +249,7 @@ fun LibraryScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = if (isCompact) 12.dp else 16.dp)
         ) {
             if (!hasMediaPermission && currentFolderPath.isEmpty()) {
                 Card(
@@ -244,28 +258,52 @@ fun LibraryScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    if (isCompact) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
                             Text(
-                                text = "授予影片讀取權限以自動掃描本機與 microSD 影片庫",
+                                text = "授予影片讀取權限以自動掃描本機與 SD 卡影片",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "即使不授權，也可直接使用右上角「開啟檔案」或「新增資料夾 / SD卡」瀏覽任意目錄。",
+                                text = "不授權也可直接點右上角圖示開啟檔案或新增資料夾。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick = onRequestMediaPermission) {
+                                Text("授權掃描")
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Button(onClick = onRequestMediaPermission) {
-                            Text("授權掃描")
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "授予影片讀取權限以自動掃描本機與 microSD 影片庫",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "即使不授權，也可直接使用右上角「開啟檔案」或「新增資料夾 / SD卡」瀏覽任意目錄。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Button(onClick = onRequestMediaPermission) {
+                                Text("授權掃描")
+                            }
                         }
                     }
                 }
@@ -276,60 +314,111 @@ fun LibraryScreen(
                         .fillMaxWidth()
                         .padding(bottom = 12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    if (isCompact) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp)
+                        ) {
                             Text(
-                                text = "建議開啟「所有檔案存取權」以自動載入同資料夾字幕",
+                                text = "建議開啟「所有檔案存取權」以自動載入字幕",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Android 13+ 需要此權限才能讀取本機與 microSD 卡中影片旁的 .srt / .ass 字幕檔。",
+                                text = "Android 13+ 需要此權限才能讀取影片旁的 .srt / .ass 字幕檔。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            Spacer(Modifier.height(10.dp))
+                            Button(onClick = onRequestAllFilesAccess) {
+                                Text("前往授權")
+                            }
                         }
-                        Spacer(Modifier.width(12.dp))
-                        Button(onClick = onRequestAllFilesAccess) {
-                            Text("前往授權")
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "建議開啟「所有檔案存取權」以自動載入同資料夾字幕",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "Android 13+ 需要此權限才能讀取本機與 microSD 卡中影片旁的 .srt / .ass 字幕檔。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Button(onClick = onRequestAllFilesAccess) {
+                                Text("前往授權")
+                            }
                         }
                     }
                 }
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LibraryFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = selectedFilter == filter,
-                        onClick = {
-                            selectedFilter = filter
-                            currentFolderPath = ""
-                        },
-                        label = { Text(filter.label) }
-                    )
+            val summary = buildList {
+                if (childFolders.isNotEmpty()) add("${childFolders.size} 個資料夾")
+                if (directVideos.isNotEmpty()) add("${directVideos.size} 部影片")
+            }.joinToString(" · ")
+
+            if (isCompact) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 6.dp)
+                ) {
+                    items(LibraryFilter.entries) { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = {
+                                selectedFilter = filter
+                                currentFolderPath = ""
+                            },
+                            label = { Text(filter.label, maxLines = 1) }
+                        )
+                    }
                 }
-                Spacer(Modifier.weight(1f))
-                val summary = buildList {
-                    if (childFolders.isNotEmpty()) add("${childFolders.size} 個資料夾")
-                    if (directVideos.isNotEmpty()) add("${directVideos.size} 部影片")
-                }.joinToString(" · ")
                 Text(
                     text = summary.ifEmpty { "0 部影片" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp)
                 )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LibraryFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = {
+                                selectedFilter = filter
+                                currentFolderPath = ""
+                            },
+                            label = { Text(filter.label) }
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = summary.ifEmpty { "0 部影片" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             if (savedFolders.isNotEmpty() && currentFolderPath.isEmpty()) {

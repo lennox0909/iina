@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -90,6 +91,7 @@ fun NetworkScreen(
     onPlayRemoteFile: (server: NetworkServer, entry: RemoteEntry) -> Unit
 ) {
     val context = LocalContext.current
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
     var servers by remember { mutableStateOf(NetworkServerRepository.loadServers(context)) }
     var activeServer by remember { mutableStateOf<NetworkServer?>(null) }
     var currentPath by remember { mutableStateOf("") }
@@ -175,9 +177,11 @@ fun NetworkScreen(
                     val srv = activeServer
                     if (srv == null) {
                         Text(
-                            text = "網路串流（SMB / WebDAV）",
+                            text = if (isCompact) "網路串流" else "網路串流（SMB / WebDAV）",
                             style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     } else {
                         Column {
@@ -203,33 +207,58 @@ fun NetworkScreen(
                 ),
                 actions = {
                     if (activeServer == null) {
-                        OutlinedButton(
-                            onClick = { scanTrigger++ },
-                            enabled = !isScanningLan,
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            if (isScanningLan) {
-                                CircularProgressIndicator(
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            } else {
-                                Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (isCompact) {
+                            IconButton(
+                                onClick = { scanTrigger++ },
+                                enabled = !isScanningLan
+                            ) {
+                                if (isScanningLan) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Radar, contentDescription = "搜尋區網")
+                                }
                             }
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isScanningLan) "搜尋中…" else "搜尋區網")
-                        }
-                        Button(
-                            onClick = {
-                                editingServer = null
-                                prefillServer = null
-                                showServerDialog = true
-                            },
-                            modifier = Modifier.padding(end = 8.dp)
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("新增伺服器")
+                            IconButton(
+                                onClick = {
+                                    editingServer = null
+                                    prefillServer = null
+                                    showServerDialog = true
+                                }
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = "新增伺服器")
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { scanTrigger++ },
+                                enabled = !isScanningLan,
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                if (isScanningLan) {
+                                    CircularProgressIndicator(
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (isScanningLan) "搜尋中…" else "搜尋區網")
+                            }
+                            Button(
+                                onClick = {
+                                    editingServer = null
+                                    prefillServer = null
+                                    showServerDialog = true
+                                },
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("新增伺服器")
+                            }
                         }
                     } else {
                         IconButton(onClick = { reloadTick++ }) {

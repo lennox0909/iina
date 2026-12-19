@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -851,6 +852,8 @@ private fun PlayerScreen(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val isCompact = LocalConfiguration.current.screenWidthDp < 600
+    val supportsPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
     val audioManager = remember {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
@@ -1339,7 +1342,10 @@ private fun PlayerScreen(
                                 colors = listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent)
                             )
                         )
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(
+                            horizontal = if (isCompact) 8.dp else 20.dp,
+                            vertical = if (isCompact) 10.dp else 16.dp
+                        )
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -1348,24 +1354,24 @@ private fun PlayerScreen(
                             tint = Color.White
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(if (isCompact) 4.dp else 8.dp))
                     Text(
                         text = title,
                         color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (isCompact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    if (hwdecLabel.isNotBlank()) {
+                    if (!isCompact && hwdecLabel.isNotBlank()) {
                         InfoBadge(text = "硬解：$hwdecLabel")
                     }
-                    if (audioCodecLabel.isNotBlank()) {
+                    if (!isCompact && audioCodecLabel.isNotBlank()) {
                         Spacer(Modifier.width(6.dp))
                         InfoBadge(text = audioCodecLabel.uppercase())
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(4.dp))
                     IconButton(
                         onClick = {
                             val msg = onRotateScreen()
@@ -1392,12 +1398,14 @@ private fun PlayerScreen(
                             tint = if (isRotationLocked) MaterialTheme.colorScheme.primary else Color.White
                         )
                     }
-                    IconButton(onClick = onEnterPip) {
-                        Icon(
-                            Icons.Default.PictureInPictureAlt,
-                            contentDescription = "畫中畫",
-                            tint = Color.White
-                        )
+                    if (supportsPip) {
+                        IconButton(onClick = onEnterPip) {
+                            Icon(
+                                Icons.Default.PictureInPictureAlt,
+                                contentDescription = "畫中畫",
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -1409,14 +1417,20 @@ private fun PlayerScreen(
                 exit = fadeOut(),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(horizontal = 32.dp, vertical = 24.dp)
+                    .padding(
+                        horizontal = if (isCompact) 12.dp else 32.dp,
+                        vertical = if (isCompact) 14.dp else 24.dp
+                    )
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(Color(0xCC161920))
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(
+                            horizontal = if (isCompact) 12.dp else 20.dp,
+                            vertical = if (isCompact) 8.dp else 12.dp
+                        )
                 ) {
                     val safeDuration = durationSec.coerceAtLeast(1.0)
                     val displayPos = if (isSeeking) sliderPreviewSec else positionSec
@@ -1443,7 +1457,7 @@ private fun PlayerScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = 12.dp)
+                                .padding(horizontal = if (isCompact) 8.dp else 12.dp)
                         )
                         Text(
                             text = formatSec(durationSec),
@@ -1452,15 +1466,16 @@ private fun PlayerScreen(
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isCompact) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             IconButton(onClick = { player.seekRelative(-10.0) }) {
                                 Icon(Icons.Default.Replay10, contentDescription = "倒轉 10 秒", tint = Color.White)
                             }
+                            Spacer(Modifier.width(12.dp))
                             IconButton(
                                 onClick = {
                                     player.togglePause()
@@ -1471,17 +1486,18 @@ private fun PlayerScreen(
                                     imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
                                     contentDescription = if (isPaused) "播放" else "暫停",
                                     tint = Color.White,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(34.dp)
                                 )
                             }
+                            Spacer(Modifier.width(12.dp))
                             IconButton(onClick = { player.seekRelative(10.0) }) {
                                 Icon(Icons.Default.Forward10, contentDescription = "快轉 10 秒", tint = Color.White)
                             }
                         }
-
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             TextButton(onClick = { activeDialog = "speed" }) {
                                 Text(
@@ -1510,7 +1526,8 @@ private fun PlayerScreen(
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     text = currentAspect.label,
-                                    color = if (currentAspect != AspectMode.FIT) MaterialTheme.colorScheme.primary else Color.White
+                                    color = if (currentAspect != AspectMode.FIT) MaterialTheme.colorScheme.primary else Color.White,
+                                    maxLines = 1
                                 )
                             }
                             IconButton(onClick = {
@@ -1528,6 +1545,86 @@ private fun PlayerScreen(
                                 activeDialog = "sub"
                             }) {
                                 Icon(Icons.Default.Subtitles, contentDescription = "字幕", tint = Color.White)
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { player.seekRelative(-10.0) }) {
+                                    Icon(Icons.Default.Replay10, contentDescription = "倒轉 10 秒", tint = Color.White)
+                                }
+                                IconButton(
+                                    onClick = {
+                                        player.togglePause()
+                                        isPaused = player.isPaused()
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = if (isPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                                        contentDescription = if (isPaused) "播放" else "暫停",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                                IconButton(onClick = { player.seekRelative(10.0) }) {
+                                    Icon(Icons.Default.Forward10, contentDescription = "快轉 10 秒", tint = Color.White)
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                TextButton(onClick = { activeDialog = "speed" }) {
+                                    Text(
+                                        text = "${formatSpeed(currentSpeed)}x",
+                                        color = if (currentSpeed != 1.0) MaterialTheme.colorScheme.primary else Color.White,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                TextButton(
+                                    onClick = {
+                                        val modes = AspectMode.entries
+                                        val next = modes[(modes.indexOf(currentAspect) + 1) % modes.size]
+                                        currentAspect = next
+                                        player.setAspectMode(next)
+                                        emitSettings()
+                                        doubleTapHint = "畫面比例：${next.label}" to 0
+                                        doubleTapTick++
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.AspectRatio,
+                                        contentDescription = "畫面比例",
+                                        tint = if (currentAspect != AspectMode.FIT) MaterialTheme.colorScheme.primary else Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = currentAspect.label,
+                                        color = if (currentAspect != AspectMode.FIT) MaterialTheme.colorScheme.primary else Color.White
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    tracks = player.getTracks()
+                                    activeDialog = "audio"
+                                }) {
+                                    Icon(Icons.Default.Audiotrack, contentDescription = "音軌", tint = Color.White)
+                                }
+                                IconButton(onClick = {
+                                    tracks = player.getTracks()
+                                    selectedSubId = player.getSelectedSubtitleTrackId()
+                                    selectedSecondarySubId = player.getSelectedSecondarySubtitleTrackId()
+                                    subScale = player.getSubScale()
+                                    subDelaySec = player.getSubDelay()
+                                    activeDialog = "sub"
+                                }) {
+                                    Icon(Icons.Default.Subtitles, contentDescription = "字幕", tint = Color.White)
+                                }
                             }
                         }
                     }
